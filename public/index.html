@@ -364,7 +364,7 @@ function 메모칠하기(표시) {
 /* ── 간호기록 작성 원칙 6가지: 실습 지침서 표를 규칙으로 검사 ── */
 const 시간식 = /^\s*(\d{1,2}\s*[:시]\s*\d{0,2}\s*분?|오전|오후|AM|PM|am|pm)/;
 const 추측식 = /[가-힣]*\s?(것\s?같(다|음|아|은|습니다)|듯(하다|함|싶|이)?|보임|보인다|보였다|보여|추정|아마|느낌|생각됨|예상됨|짐작)/g;
-const 막연식 = /(가래|객담|분비물|출혈|삼출물|배액|소변|구토|부종|땀)\s*(이|가)?\s*(많|적|조금|약간|다량|소량)[가-힣]*/g;
+const 막연식 = /(기침|가래|객담|분비물|출혈|삼출물|배액|소변|구토|부종|땀)\s*(이|가)?\s*(많|적|조금|약간|다량|소량)[가-힣]*/g;
 function 기록점검(글) {
   const 줄 = 글.split(/\n+|(?<=[.。])\s+(?=\d{1,2}\s*[:시]|오전|오후)/).map(x => x.trim()).filter(Boolean);
   const 시간있음 = 줄.filter(x => 시간식.test(x)).length;
@@ -569,15 +569,27 @@ function 칸그리기(종, 본문, 시트) {
     });
     몸.append(box);
   } else if (종 === "기록") {
+    // AI가 고쳐 쓴 기록도 같은 원칙(추측·막연한 양)으로 다시 검사한다.
+    const 남은추측 = new Set(), 남은막연 = new Set();
     const 표 = el("table", { class: "record" });
     목록.forEach(줄 => {
       const [앞, ...뒤] = 줄.split(/\s*\|\s*/);
       const 시간 = 뒤.length ? 앞 : ((줄.match(시간식) || [""])[0]);
       const 내용 = 뒤.length ? 뒤.join(" | ") : 줄.slice(시간.length).trim();
       const 없음 = !시간 || /시간\s*확인/.test(시간);
-      표.append(el("tr", {}, el("td", { class: "t" + (없음 ? " miss" : ""), text: 없음 ? "시간 확인" : 시간.trim() }), el("td", {}, 꾸미기(내용))));
+      const 추측 = [...내용.matchAll(추측식)].map(m => m[0].trim());
+      const 막연 = [...내용.matchAll(막연식)].map(m => m[0].trim()).filter(t => !/\d/.test(t) && !/확인/.test(내용.slice(내용.indexOf(t), 내용.indexOf(t) + t.length + 12)));
+      추측.forEach(t => 남은추측.add(t)); 막연.forEach(t => 남은막연.add(t));
+      표.append(el("tr", {}, el("td", { class: "t" + (없음 ? " miss" : ""), text: 없음 ? "시간 확인" : 시간.trim() }), el("td", {}, 꾸미기(내용, [], [...추측, ...막연]))));
     });
     몸.append(표);
+    if (남은추측.size || 남은막연.size) {
+      const 말 = [...남은추측, ...남은막연];
+      const w = el("p", { class: "why", style: "color:var(--stamp); margin-top:8px" }, "⚠ AI가 고쳐 쓴 기록에도 원칙에 어긋난 표현이 남았어요: ");
+      말.forEach((t, j) => { if (j) w.append(", "); w.append(el("q", { text: t })); });
+      w.append(". 이 부분은 직접 고쳐 주세요.");
+      몸.append(w);
+    }
   } else if (종 === "이유") {
     목록.forEach(줄 => {
       const m = 줄.match(/^(.+?)\s*(→|->)\s*(.+?)(?:\s*[:：]\s*(.+))?$/);
