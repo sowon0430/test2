@@ -22,16 +22,15 @@ ${기준.map((c, i) => `${i + 1}. ${c}`).join("\n")}
 [멈추는 지점]
 ${멈춤.trim()}
 
-멈추는 지점에 해당하면 추측해서 답하지 말고 status 를 "ask" 로 두고,
-text 에는 되물을 질문을 한 문장만 적습니다.
-답할 수 있으면 status 를 "answer" 로 두고 text 에 한국어 답변을 적습니다.
+멈추는 판단은 규칙이 이미 끝냈습니다. 되묻지 말고 언제나 초안이나 요청에 대한 답을 씁니다.
+status 는 언제나 "answer", text 에는 한국어 답변을 적습니다.
 text 는 언제나 문자열 하나입니다.`;
 
 // 모델이 스키마를 지키게 한다.
 const 스키마 = {
   type: "object",
   properties: {
-    status: { type: "string", enum: ["answer", "ask"] },
+    status: { type: "string", enum: ["answer"] },
     text: { type: "string" },
   },
   required: ["status", "text"],
@@ -190,7 +189,8 @@ export async function onRequestPost(context) {
   const 본문 = { 상태: "답", 내용: "" };
 
   if (구조 && typeof 구조.status === "string") {
-    본문.상태 = (구조.status === "ask") ? "물음" : "답";
+    // 멈춤(물음)은 위의 규칙만 낸다. AI의 답은 언제나 「답」으로 보여 준다.
+    본문.상태 = "답";
     본문.내용 = 글로(구조.text).trim();
   }
   if (!본문.내용) 본문.내용 = 글로(원시).trim() || "답을 만들지 못했습니다.";
