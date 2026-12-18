@@ -159,7 +159,7 @@
 
   /* 근거 따라가기 */
   mark{background:#FFE58A; color:inherit; padding:0 1px; box-shadow:0 0 0 1px #F2CF4A inset}
-  .linkish{background:none; border:0; padding:0; margin-top:4px; color:var(--pen); font-size:13px; text-decoration:underline; text-underline-offset:3px}
+  .linkish{display:block; background:none; border:0; padding:0; margin-top:4px; color:var(--pen); font-size:13px; text-decoration:underline; text-underline-offset:3px}
   .evidence{margin-top:8px; padding:8px 12px; background:#FFFDF6; border:1px solid #E6E0C9; font-size:15px}
   .evidence .lbl{display:block; font-size:12px; color:var(--dim)}
   .evidence.none{color:var(--amber); background:#FFF7E8; border-color:#F1D9AE}
@@ -322,6 +322,7 @@ function 메모칠하기(표시) {
 
 /* ── 답을 칸으로 나누기 ───────────────────────────── */
 function 칸나누기(글) {
+  글 = 글.replace(/【([^】\]\n]{1,30})\]/g, "【$1】");
   const 칸 = [];
   const re = /【([^】]+)】/g;
   let m, 이전 = null;
@@ -409,7 +410,7 @@ function 칸그리기(종, 본문, 시트) {
         const [이름, ...나머지] = s.split(/\s*[—–]\s*/);
         글.append(el("span", { class: "tag ai", text: "후보" }), el("span", { class: "dx-name", text: 이름.replace(/\(후보\)/, "").trim() }));
         const 설명 = 나머지.join(" — ");
-        설명.split(/\s*\/\s*/).filter(Boolean).forEach(p => 글.append(el("span", { class: "dx-sub", text: p })));
+        설명.split(/\s+\/\s+|\s*\/\s*(?=근거|관련)/).filter(Boolean).forEach(p => 글.append(el("span", { class: "dx-sub", text: p })));
         // 근거 따라가기: 메모에서 같은 말을 찾아 형광펜으로 칠한다.
         const 찾은말 = 근거어(설명, 대화메모 && 대화메모.글);
         li.dataset.evidence = String(찾은말.length);
