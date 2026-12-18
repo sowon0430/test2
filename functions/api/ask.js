@@ -151,6 +151,14 @@ export async function onRequestPost(context) {
     });
   }
 
+  // 메모 없는 요청 멈춤 — 이것도 규칙으로. 실습 메모에는 거의 언제나 숫자(나이대·병일·수치)가 있다.
+  if (!기록.length && !/\d/.test(입력) && 입력.length < 40) {
+    return Response.json({
+      상태: "물음",
+      내용: "정리할 실습 메모가 필요해요. 나이대·진단명·증상·수치처럼 그날 적은 메모를 그대로 붙여 넣어 주세요.",
+    });
+  }
+
   const 보낼글 = 피드백 ? `${입력}\n\n지난 피드백:\n${피드백}` : 입력;
   const 메시지 = [
     { role: "system", content: 지시문 },
