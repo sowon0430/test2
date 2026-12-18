@@ -134,7 +134,10 @@ const 고정번역 = {
   "体位": "체위", "體位": "체위", "运动": "운동", "運動": "운동", "监测": "모니터링", "監測": "모니터링",
   "饮食": "식이", "飲食": "식이", "伤口": "상처", "傷口": "상처", "感染": "감염", "教育": "교육",
   "hareket": "움직임",
+  // 한 글자만 섞일 때 (예: 冰팩 → 얼음팩)
+  "冰": "얼음", "冷": "냉", "热": "온", "熱": "온", "温": "온", "溫": "온", "痛": "통증",
 };
+const 번역키 = Object.keys(고정번역).sort((x, y) => y.length - x.length);  // 긴 말부터 바꾼다
 const 허용영문 = new Set([
   ...Object.keys(약어).map((k) => k.toLowerCase()),
   "mmhg", "ml", "mg", "kg", "cm", "mm", "kcal", "mcg", "iu", "nanda", "soap", "spo2",
@@ -151,11 +154,14 @@ function 외래말찾기(글) {
 const 바꾸기 = (글, 원래, 새말) => 글.split(원래).join(새말);
 async function 외래말고치기(env, 글) {
   const 고침 = [];
-  let 남음 = 외래말찾기(글);
-  for (const w of 남음) {
-    if (고정번역[w]) { 글 = 바꾸기(글, w, 고정번역[w]); 고침.push([w, 고정번역[w]]); }
+  for (const w of 번역키) {
+    if (글.includes(w)) { 글 = 바꾸기(글, w, 고정번역[w]); 고침.push([w, 고정번역[w]]); }
   }
-  남음 = 외래말찾기(글).slice(0, 8);
+  // 남은 것은 앞뒤 한글까지 붙여 구절로 묻는다 (예: 「冰팩」). 한 글자만 물으면 뜻을 못 잡는다.
+  const 구절 = new Set();
+  for (const m of 글.matchAll(/[가-힣]*[\u3400-\u9FFF\uF900-\uFAFF\u3040-\u30FF\u0400-\u04FF]+[가-힣]*/g)) 구절.add(m[0]);
+  for (const w of 외래말찾기(글)) if (!/[\u3400-\u9FFF\uF900-\uFAFF\u3040-\u30FF\u0400-\u04FF]/.test(w)) 구절.add(w);
+  const 남음 = [...구절].slice(0, 8);
   if (남음.length) {
     try {
       const r = await env.AI.run(모델, {
