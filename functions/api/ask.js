@@ -6,7 +6,7 @@
 // 저장하지 않습니다. 사용자가 보낸 글을 로그에 남기지 않습니다.
 // 이 줄을 지우려면 AGENTS.md 의 금지 항목도 같이 고치세요.
 
-import { 대상, 하는일, 기준, 멈춤, 모델 } from "../_config.js";
+import { 대상, 하는일, 기준, 멈춤, 모델, 진단목록 } from "../_config.js";
 
 const 지시문 = `당신은 아래 사람을 위해 일합니다.
 
@@ -63,24 +63,59 @@ function 객체로(x) {
   return null;
 }
 
+// 답에 나온 간호진단 이름이 _config.js 의 진단목록에 있는지 코드로 다시 확인한다.
+// AI가 목록을 어겨도 학생이 알아챌 수 있게, 없으면 경고 한 줄을 붙인다.
+const 정규화 = (t) => t.replace(/\s+/g, "").replace(/[()（）]/g, "");
+const 목록집합 = new Set(진단목록.map(정규화));
+
+function 진단검사(본문) {
+  const 시작 = 본문.indexOf("【간호진단");
+  if (시작 === -1) return [];
+  const 다음 = 본문.indexOf("【", 시작 + 1);
+  const 칸 = 본문.slice(시작, 다음 === -1 ? undefined : 다음);
+  const 어긋남 = [];
+  for (const 줄 of 칸.split("\n").slice(1)) {
+    const m = 줄.match(/^\s*[-•\d.]+\s*(.+?)\s*(—|–|-{1,2}\s|:\s*관련|\(|$)/);
+    if (!m) continue;
+    const 이름 = m[1].replace(/\(후보\)/g, "").trim();
+    if (!이름 || 이름.startsWith("목록에 없음")) continue;
+    if (!목록집합.has(정규화(이름))) 어긋남.push(이름);
+  }
+  return 어긋남;
+}
+
+// 브라우저가 들고 있던 앞선 대화. 서버는 저장하지 않고, 이번 호출에만 쓴다.
+function 기록정리(x) {
+  if (!Array.isArray(x)) return [];
+  return x
+    .filter((t) => t && (t.role === "user" || t.role === "assistant") && typeof t.content === "string")
+    .slice(-6)
+    .map((t) => ({ role: t.role, content: t.content.slice(0, 3000) }));
+}
+
 export async function onRequestPost(context) {
   const { request, env } = context;
   const 디버그 = new URL(request.url).searchParams.get("debug") === "1";
 
-  let 입력 = "";
+  let 입력 = "", 피드백 = "", 기록 = [];
   try {
     const body = await request.json();
     입력 = (body && typeof body.입력 === "string") ? body.입력.trim() : "";
+    피드백 = (body && typeof body.피드백 === "string") ? body.피드백.trim().slice(0, 1000) : "";
+    기록 = 기록정리(body && body.기록);
   } catch { 입력 = ""; }
 
   // 모델을 부르기 전에 거르는 1차 멈춤. 한도도 아끼고, 멈춤이 눈에 보입니다.
-  if (입력.length < 5) {
+  // 대화 중에는 "2번 바꿔" 같은 짧은 요청도 받는다.
+  if (입력.length < (기록.length ? 2 : 5)) {
     return Response.json({ 상태: "물음", 내용: "무엇을 도와드릴지 한 줄만 적어 주세요." });
   }
 
+  const 보낼글 = 피드백 ? `${입력}\n\n지난 피드백:\n${피드백}` : 입력;
   const 메시지 = [
     { role: "system", content: 지시문 },
-    { role: "user", content: 입력 },
+    ...기록,
+    { role: "user", content: 보낼글 },
   ];
 
   let 결과 = null;
@@ -111,6 +146,12 @@ export async function onRequestPost(context) {
     본문.내용 = 글로(구조.text).trim();
   }
   if (!본문.내용) 본문.내용 = 글로(원시).trim() || "답을 만들지 못했습니다.";
+  if (본문.상태 === "답") {
+    const 어긋남 = 진단검사(본문.내용);
+    if (어긋남.length) {
+      본문.경고 = `자동 검사: 「${어긋남.join("」, 「")}」은(는) 정해진 간호진단 목록에 없는 이름이에요. 교재의 NANDA 진단명과 맞는지 확인하세요.`;
+    }
+  }
   if (디버그) 본문._원문 = (typeof 원시 === "string" ? 원시 : JSON.stringify(원시)).slice(0, 600);
   return Response.json(본문);
 }

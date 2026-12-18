@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <style>
   :root{
-    --bg:#0B0B0C; --fg:#fff; --dim:#8A8D93; --blue:#1A46F0;
+    --bg:#0B0B0C; --fg:#fff; --dim:#8A8D93; --blue:#1A46F0; --warn:#F2B53A;
     --line:#2A2C30; --panel:#16171A;
   }
   *{box-sizing:border-box}
@@ -25,20 +25,35 @@
     background:var(--panel); color:var(--fg); border:1px solid var(--line);
     border-radius:6px; font:inherit; font-size:16px; line-height:1.6;
   }
+  textarea.small{min-height:70px; font-size:15px}
   textarea:focus{outline:none; border-color:var(--blue)}
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:14px}
   button{
-    margin-top:14px; padding:14px 28px; border:0; border-radius:6px;
+    padding:14px 28px; border:0; border-radius:6px;
     background:var(--blue); color:#fff; font:inherit; font-size:16px; font-weight:700;
     cursor:pointer;
   }
+  button.ghost{background:transparent; color:var(--dim); border:1px solid var(--line); padding:13px 18px; font-weight:600}
+  button.ghost:hover{color:var(--fg); border-color:var(--dim)}
   button:disabled{opacity:.45; cursor:default}
-  #out{margin-top:40px}
-  .card{border-top:3px solid var(--line); padding-top:22px}
-  .card .tag{font-size:13px; font-weight:700; letter-spacing:2px; color:var(--dim); margin-bottom:12px}
+  details{margin-top:16px}
+  summary{cursor:pointer; color:var(--dim); font-size:15px}
+  details textarea{margin-top:10px}
+
+  #log{margin-top:8px}
+  .me{margin:36px 0 0; padding:12px 16px; background:var(--panel); border-radius:6px;
+      color:var(--dim); font-size:15px; line-height:1.6; white-space:pre-wrap}
+  .card{border-top:3px solid var(--line); padding-top:22px; margin-top:20px}
+  .card .head{display:flex; justify-content:space-between; align-items:center; margin-bottom:12px}
+  .card .tag{font-size:13px; font-weight:700; letter-spacing:2px; color:var(--dim)}
+  .card .copy{padding:6px 12px; font-size:13px}
   .card .body{font-size:18px; line-height:1.75; white-space:pre-wrap}
+  .card .warn{margin-top:16px; padding:12px 14px; border-left:3px solid var(--warn);
+              background:rgba(242,181,58,.08); color:var(--warn); font-size:15px; line-height:1.6}
   .ask{border-top-color:var(--blue)}
   .ask .tag{color:var(--blue)}
   .err{border-top-color:#8A8D93}
+  #composer{margin-top:40px}
   .foot{margin-top:72px; padding-top:20px; border-top:1px solid var(--line);
         color:#5E6066; font-size:13px; line-height:1.8}
   @media (max-width:520px){ h1{font-size:34px} .wrap{padding:48px 18px 72px} }
@@ -49,61 +64,145 @@
   <h1 id="title">준비 중</h1>
   <p class="desc" id="desc"></p>
 
-  <label for="q">무엇이 필요한가요</label>
-  <textarea id="q" placeholder=""></textarea>
-  <button id="go">물어보기</button>
+  <div id="log"></div>
 
-  <div id="out"></div>
+  <div id="composer">
+    <label for="q" id="qlabel">실습 메모</label>
+    <textarea id="q" placeholder=""></textarea>
+
+    <details id="fbbox">
+      <summary>지난 과제에서 받은 교수님 피드백 붙여 넣기 (선택)</summary>
+      <textarea id="fb" class="small" placeholder=""></textarea>
+    </details>
+
+    <div class="row">
+      <button id="go">정리하기</button>
+      <button id="example" class="ghost" type="button">예시 메모 넣기</button>
+      <button id="reset" class="ghost" type="button" hidden>새로 시작</button>
+    </div>
+  </div>
 
   <div class="foot">
-    입력한 내용은 저장하지 않습니다. 답변을 만드는 데에만 쓰이고 바로 사라집니다.<br>
-    사람 이름, 연락처, 학번 같은 것은 적지 마세요.
+    입력한 내용은 저장하지 않습니다. 대화는 이 화면에만 잠시 머물고, 새로고침하면 사라집니다.<br>
+    환자 이름, 병록번호, 연락처 같은 것은 적지 마세요.
   </div>
 </div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 
+// 대화 기록은 이 변수에만 있다. 서버나 브라우저 저장소에 남기지 않는다.
+let 기록 = [];
+let 화면글 = {};
+
 fetch("/api/meta").then(r => r.json()).then(m => {
+  화면글 = m || {};
   $("title").textContent = m.제목 || "남을 위한 AI";
   $("desc").textContent = m.설명 || "";
   $("q").placeholder = m.입력안내 || "";
+  $("fb").placeholder = m.피드백안내 || "";
   $("go").textContent = m.버튼 || "물어보기";
   document.title = m.제목 || document.title;
+  if (!m.예시) $("example").hidden = true;
 }).catch(() => {});
 
-function 보여주기(상태, 내용) {
-  const cls = 상태 === "물음" ? "card ask" : (상태 === "오류" ? "card err" : "card");
-  const tag = 상태 === "물음" ? "먼저 확인할 것" : (상태 === "오류" ? "실패" : "답");
-  $("out").innerHTML =
-    '<div class="' + cls + '"><div class="tag">' + tag + '</div>' +
-    '<div class="body"></div></div>';
-  $("out").querySelector(".body").textContent = 내용;
+function 칸(태그, 클래스, 글) {
+  const el = document.createElement(태그);
+  if (클래스) el.className = 클래스;
+  if (글 !== undefined) el.textContent = 글;
+  return el;
 }
 
-async function 물어보기() {
+function 내말추가(글) {
+  $("log").appendChild(칸("div", "me", 글));
+}
+
+function 답추가(상태, 내용, 경고) {
+  const cls = 상태 === "물음" ? "card ask" : (상태 === "오류" ? "card err" : "card");
+  const tag = 상태 === "물음" ? "먼저 확인할 것" : (상태 === "오류" ? "실패" : (상태 === "대기" ? "정리하는 중" : "초안"));
+  const card = 칸("div", cls);
+  const head = 칸("div", "head");
+  head.appendChild(칸("div", "tag", tag));
+  if (상태 === "답") {
+    const b = 칸("button", "ghost copy", "복사");
+    b.type = "button";
+    b.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(내용); b.textContent = "복사됨"; }
+      catch { b.textContent = "복사 실패"; }
+      setTimeout(() => (b.textContent = "복사"), 1500);
+    });
+    head.appendChild(b);
+  }
+  card.appendChild(head);
+  card.appendChild(칸("div", "body", 내용));
+  if (경고) card.appendChild(칸("div", "warn", "⚠️ " + 경고));
+  $("log").appendChild(card);
+  return card;
+}
+
+function 이어서모드() {
+  const 대화중 = 기록.length > 0;
+  $("qlabel").textContent = 대화중 ? "이어서 요청하기" : "실습 메모";
+  $("q").placeholder = 대화중 ? (화면글.이어서안내 || "") : (화면글.입력안내 || "");
+  $("go").textContent = 대화중 ? (화면글.이어서버튼 || "보내기") : (화면글.버튼 || "정리하기");
+  $("fbbox").hidden = 대화중;
+  $("example").hidden = 대화중 || !화면글.예시;
+  $("reset").hidden = !대화중;
+}
+
+async function 보내기() {
   const 입력 = $("q").value.trim();
   if (!입력) { $("q").focus(); return; }
+  const 피드백 = 기록.length ? "" : $("fb").value.trim();
+
   $("go").disabled = true;
-  보여주기("답", "생각하는 중…");
+  내말추가(피드백 ? `${입력}\n\n지난 피드백: ${피드백}` : 입력);
+  const 대기 = 답추가("대기", "생각하는 중…");
+  $("q").value = "";
+
+  let d;
   try {
     const r = await fetch("/api/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ 입력 }),
+      body: JSON.stringify({ 입력, 피드백, 기록 }),
     });
-    const d = await r.json();
-    보여주기(d.상태 || "답", d.내용 || "답을 받지 못했습니다.");
+    d = await r.json();
   } catch {
-    보여주기("오류", "연결에 실패했습니다. 잠시 뒤 다시 시도해 주세요.");
-  } finally {
-    $("go").disabled = false;
+    d = { 상태: "오류", 내용: "연결에 실패했습니다. 잠시 뒤 다시 시도해 주세요." };
   }
+  대기.remove();
+  const 상태 = d.상태 || "답";
+  const 내용 = d.내용 || "답을 받지 못했습니다.";
+  const card = 답추가(상태, 내용, d.경고);
+
+  if (상태 !== "오류") {
+    기록.push({ role: "user", content: 피드백 ? `${입력}\n\n지난 피드백:\n${피드백}` : 입력 });
+    기록.push({ role: "assistant", content: 내용 });
+  } else {
+    $("q").value = 입력;  // 실패하면 입력을 되돌려 준다
+  }
+  $("go").disabled = false;
+  이어서모드();
+  card.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-$("go").addEventListener("click", 물어보기);
+$("go").addEventListener("click", 보내기);
 $("q").addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") 물어보기();
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") 보내기();
+});
+$("example").addEventListener("click", () => {
+  $("q").value = 화면글.예시 || "";
+  if (화면글.예시피드백) { $("fb").value = 화면글.예시피드백; $("fbbox").open = true; }
+  $("q").focus();
+});
+$("reset").addEventListener("click", () => {
+  기록 = [];
+  $("log").innerHTML = "";
+  $("q").value = "";
+  $("fb").value = "";
+  이어서모드();
+  $("q").focus();
 });
 </script>
 </body>
