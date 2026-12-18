@@ -143,7 +143,21 @@
   .because .from{color:#9AA6A1; text-decoration:line-through}
   .because .to{color:var(--ok); font-weight:500}
   .because .why{display:block; color:var(--dim); font-size:13.5px}
-  @media (max-width:640px){ table.guide td.how{width:auto} table.guide{font-size:14px} }
+  /* 친구 점검: "폰으로 쓰기엔 표가 좀 빽빽해" → 좁은 화면에서는 한 줄씩 카드로 쌓는다 */
+  @media (max-width:640px){
+    table.guide, table.guide tbody, table.guide tr, table.guide td{display:block; width:auto !important}
+    table.guide thead{display:none}
+    table.guide caption{display:block; padding:4px 0 8px}
+    table.guide tr{position:relative; border:1px solid var(--rule); background:#fff; margin-bottom:8px; padding:10px 12px 10px 44px}
+    table.guide td{border:0; padding:0}
+    table.guide td.no{position:absolute; left:12px; top:10px; width:24px !important; font-weight:700; color:var(--ink)}
+    table.guide td.how{padding-right:64px; margin-bottom:4px}
+    table.guide td.chk{position:absolute; right:12px; top:8px; width:auto !important; text-align:right}
+    .record tr{display:block; padding:6px 0; border-bottom:1px dashed var(--rule)}
+    .record td{display:block; border:0; padding:0}
+    .record td.t{width:auto}
+    .gauge{padding:12px 10px}
+  }
   .fixed{border-top:1px solid var(--rule); background:#F4F8FD; color:var(--pen); padding:8px 16px; font-size:14px}
   .sheet-foot{display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
               border-top:1px solid var(--ink); padding:12px 14px; background:#F7FAF8}
@@ -165,6 +179,14 @@
   #composer{margin-top:36px}
   .formrow{display:flex; gap:10px; align-items:center; margin-bottom:14px; flex-wrap:wrap}
   .formrow .field{margin:0}
+  .tabs{display:flex; flex-wrap:wrap; gap:0; border:1px solid var(--ink); border-radius:2px; background:#fff}
+  .tabs button{flex:1 1 auto; border:0; border-right:1px solid var(--ink); background:#fff; color:var(--ink);
+               padding:10px 14px; font-size:15px; text-align:center; line-height:1.3}
+  .tabs button:last-child{border-right:0}
+  .tabs button small{display:block; font-size:12px; color:var(--dim)}
+  .tabs button[aria-checked="true"]{background:var(--ink); color:#fff}
+  .tabs button[aria-checked="true"] small{color:#C9D3E6}
+  .formrow{flex-direction:column; align-items:stretch}
   select{font:inherit; font-size:15px; color:var(--ink); background:#fff; border:1px solid var(--ink); border-radius:2px; padding:8px 10px}
   select:focus-visible{outline:3px solid var(--pen); outline-offset:2px}
 
@@ -240,8 +262,9 @@
 
   <div id="composer">
     <div class="formrow" id="formrow">
-      <label class="field" for="form">양식</label>
-      <select id="form"><option value="">간호과정 (사정·진단·목표·중재·평가)</option></select>
+      <span class="field" id="formlabel">무엇을 만들까요</span>
+      <div class="tabs" id="formtabs" role="radiogroup" aria-label="양식"></div>
+      <select id="form" hidden><option value="">간호과정 (사정·진단·목표·중재·평가)</option></select>
     </div>
     <label class="field" for="q" id="qlabel">오늘 실습 메모</label>
     <textarea id="q" placeholder=""></textarea>
@@ -285,6 +308,18 @@ fetch("/api/meta").then(r => r.json()).then(m => {
   if (!m.예시) $("example").hidden = true;
   if (Array.isArray(m.양식) && m.양식.length) {
     $("form").replaceChildren(...m.양식.map(f => el("option", { value: f.값, text: f.이름 })));
+    // 친구 점검: "위에 양식 고르는 건 처음에 못 봤어" → 드롭다운 대신 한눈에 보이는 버튼
+    $("formtabs").replaceChildren(...m.양식.map(f => {
+      const [큰, 작은] = f.이름.split(/\s*\((.+)\)\s*$/);
+      const b = el("button", { type: "button", role: "radio", "aria-checked": f.값 === "" ? "true" : "false", "data-v": f.값 },
+        큰, 작은 ? el("small", { text: 작은 }) : null);
+      b.addEventListener("click", () => {
+        $("form").value = f.값;
+        $("formtabs").querySelectorAll("button").forEach(x => x.setAttribute("aria-checked", String(x === b)));
+        $("form").dispatchEvent(new Event("change"));
+      });
+      return b;
+    }));
   } else $("formrow").hidden = true;
 }).catch(() => {});
 
@@ -489,9 +524,18 @@ function 칸그리기(종, 본문, 시트) {
   } else if (종 === "사정") {
     const 주 = 목록.filter(s => s.startsWith("주관")).map(s => s.replace(/^주관적\s*자료\s*[:：]?\s*/, ""));
     const 객 = 목록.filter(s => s.startsWith("객관")).map(s => s.replace(/^객관적\s*자료\s*[:：]?\s*/, ""));
+    // 친구 점검: "NRS는 환자가 말한 거라 주관적 자료 아니야?" → 통증 점수는 주관적 자료로 옮긴다.
+    const 점수식 = /(NRS|VAS|통증\s*점수)\s*[:=]?\s*\d+(\s*점)?(\s*\/\s*10)?/g;
+    for (let i = 0; i < 객.length; i++) {
+      const 찾음 = 객[i].match(점수식);
+      if (!찾음) continue;
+      찾음.forEach(t => { if (!주.join(" ").includes(t.trim())) 주.push(t.trim()); });
+      객[i] = 객[i].replace(점수식, "").replace(/\s*,\s*(,\s*)+/g, ", ").replace(/^[\s,]+|[\s,]+$/g, "");
+    }
+    for (let i = 객.length - 1; i >= 0; i--) if (!객[i]) 객.splice(i, 1);
     if (주.length || 객.length) {
       몸.append(el("div", { class: "two" },
-        el("div", {}, el("h4", { text: "주관적 자료 (환자의 말)" }), el("p", { text: 주.join(" ") || "메모에 없음" })),
+        el("div", {}, el("h4", { text: "주관적 자료 (환자의 말)" }), el("p", { text: 주.join(", ") || "메모에 없음" })),
         el("div", {}, el("h4", { text: "객관적 자료 (관찰·측정)" }), el("p", { text: 객.join(" ") || "메모에 없음" }))));
     } else 몸.append(el("p", { text: 목록.join(" ") }));
   } else if (종 === "자료") {
