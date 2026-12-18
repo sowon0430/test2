@@ -122,13 +122,13 @@ export async function onRequestPost(context) {
   try {
     결과 = await env.AI.run(모델, {
       messages: 메시지,
-      max_tokens: 1500,
+      max_tokens: 1500, temperature: 0.2,
       response_format: { type: "json_schema", json_schema: 스키마 },
     });
   } catch {
     // 스키마를 못 지키는 모델이면 한 번만 평범하게 다시 부른다.
     try {
-      결과 = await env.AI.run(모델, { messages: 메시지, max_tokens: 1500 });
+      결과 = await env.AI.run(모델, { messages: 메시지, max_tokens: 1500, temperature: 0.2 });
     } catch {
       return Response.json(
         { 상태: "오류", 내용: "지금은 답할 수 없습니다. 하루 사용 한도를 넘었거나 모델 이름이 틀렸을 수 있습니다." },
