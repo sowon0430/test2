@@ -118,6 +118,32 @@
   .badge.unk{color:var(--dim)}
 
   .warn{border-top:1px solid var(--ink); background:#FFF7E8; color:var(--amber); padding:12px 16px; font-size:15px; white-space:pre-wrap}
+  /* 지침서 체크 표 (간호기록 원칙, 실습일지) */
+  table.guide{width:100%; border-collapse:collapse; font-size:15px}
+  table.guide caption{caption-side:top; text-align:left; font-weight:700; padding:12px 14px 6px; font-size:15px}
+  table.guide th{background:var(--ink); color:#fff; font-weight:500; padding:7px 10px; text-align:center; font-size:14px}
+  table.guide td{border:1px solid var(--rule); padding:9px 10px; vertical-align:top}
+  table.guide td.no{width:44px; text-align:center; color:var(--dim)}
+  table.guide td.how{width:34%; font-weight:500}
+  table.guide td.chk{width:74px; text-align:center; font-weight:700}
+  td.chk.pass{color:var(--ok)} td.chk.fail{color:var(--stamp)} td.chk.manual, td.chk.na{color:var(--dim); font-weight:500; font-size:13px}
+  td .why{display:block; color:var(--dim); font-size:13.5px; margin-top:2px}
+  td .why q{color:var(--stamp); quotes:"「" "」"}
+  td ul{margin:0; padding-left:18px}
+  td .ask-q{color:var(--dim); font-size:14px}
+  td textarea{min-height:64px; font-size:15px; line-height:28px;
+    background:#fff repeating-linear-gradient(#fff 0 27px, var(--rule) 27px 28px); margin-top:6px}
+  td input[type=checkbox]{width:20px; height:20px; accent-color:var(--ok)}
+  mark.guess{background:none; box-shadow:none; text-decoration:underline wavy var(--stamp) 1.5px; text-underline-offset:4px}
+  .record{width:100%; border-collapse:collapse}
+  .record td{border-bottom:1px dashed var(--rule); padding:7px 8px 7px 0; vertical-align:top}
+  .record td.t{width:92px; font-weight:700; white-space:nowrap}
+  .record td.t.miss{color:var(--amber); font-weight:500; font-size:14px}
+  .because{display:flex; gap:8px; padding:5px 0; font-size:15px}
+  .because .from{color:#9AA6A1; text-decoration:line-through}
+  .because .to{color:var(--ok); font-weight:500}
+  .because .why{display:block; color:var(--dim); font-size:13.5px}
+  @media (max-width:640px){ table.guide td.how{width:auto} table.guide{font-size:14px} }
   .fixed{border-top:1px solid var(--rule); background:#F4F8FD; color:var(--pen); padding:8px 16px; font-size:14px}
   .sheet-foot{display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;
               border-top:1px solid var(--ink); padding:12px 14px; background:#F7FAF8}
@@ -178,7 +204,7 @@
     @page{margin:14mm}
     body{background:#fff; font-size:12pt}
     .wrap{max-width:none; padding:0}
-    .desc, #composer, .foot, .memo, .note, .waiting, .gauge, .warn, .fixed, .sheet-foot, .linkish, .evidence,
+    .desc, #composer, .foot, .memo, .note, .waiting, .gauge, .warn, .fixed, .sheet-foot, td textarea:placeholder-shown, .linkish, .evidence,
     #log > details.sheet:not(.print-target){display:none !important}
     header{margin-bottom:12px}
     h1{font-size:24pt}
@@ -275,8 +301,12 @@ function el(태그, 속성 = {}, ...자식) {
 
 /* ── 글 꾸미기: 근거 형광펜 + 약어 풀이 ─────────────── */
 const 정규식글 = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function 꾸미기(글, 표시 = []) {
+function 꾸미기(글, 표시 = [], 주의 = []) {
   const 구간 = [];
+  for (const t of 주의) {
+    let i = 0;
+    while (t && (i = 글.indexOf(t, i)) !== -1) { 구간.push({ s: i, e: i + t.length, k: "guess" }); i += t.length; }
+  }
   for (const t of 표시) {
     let i = 0;
     while (t && (i = 글.indexOf(t, i)) !== -1) { 구간.push({ s: i, e: i + t.length, k: "mark" }); i += t.length; }
@@ -288,7 +318,7 @@ function 꾸미기(글, 표시 = []) {
     let m;
     while ((m = re.exec(글))) 구간.push({ s: m.index, e: m.index + m[0].length, k: "abbr", 뜻: 사전[m[0]] });
   }
-  const 순위 = (g) => (g.k === "mark" ? 0 : 1);
+  const 순위 = (g) => (g.k === "guess" ? 0 : g.k === "mark" ? 1 : 2);
   구간.sort((a, b) => a.s - b.s || 순위(a) - 순위(b) || (b.e - a.e));
   const 조각 = document.createDocumentFragment();
   let 위치 = 0;
@@ -296,7 +326,9 @@ function 꾸미기(글, 표시 = []) {
     if (g.s < 위치) continue;
     if (g.s > 위치) 조각.append(글.slice(위치, g.s));
     const 말 = 글.slice(g.s, g.e);
-    조각.append(g.k === "mark" ? el("mark", { text: 말 }) : el("abbr", { tabindex: "0", "data-tip": g.뜻, title: g.뜻, text: 말 }));
+    조각.append(g.k === "mark" ? el("mark", { text: 말 })
+      : g.k === "guess" ? el("mark", { class: "guess", title: "추측성 표현", text: 말 })
+      : el("abbr", { tabindex: "0", "data-tip": g.뜻, title: g.뜻, text: 말 }));
     위치 = g.e;
   }
   if (위치 < 글.length) 조각.append(글.slice(위치));
@@ -326,7 +358,63 @@ function 메모에있나(줄) {
 }
 function 메모칠하기(표시) {
   if (!대화메모) return;
-  대화메모.본문.replaceChildren(꾸미기(대화메모.글, 표시));
+  대화메모.본문.replaceChildren(꾸미기(대화메모.글, 표시, 대화메모.주의 || []));
+}
+
+/* ── 간호기록 작성 원칙 6가지: 실습 지침서 표를 규칙으로 검사 ── */
+const 시간식 = /^\s*(\d{1,2}\s*[:시]\s*\d{0,2}\s*분?|오전|오후|AM|PM|am|pm)/;
+const 추측식 = /[가-힣]*\s?(것\s?같(다|음|아|은|습니다)|듯(하다|함|싶|이)?|보임|보인다|보였다|보여|추정|아마|느낌|생각됨|예상됨|짐작)/g;
+const 막연식 = /(가래|객담|분비물|출혈|삼출물|배액|소변|구토|부종|땀)\s*(이|가)?\s*(많|적|조금|약간|다량|소량)[가-힣]*/g;
+function 기록점검(글) {
+  const 줄 = 글.split(/\n+|(?<=[.。])\s+(?=\d{1,2}\s*[:시]|오전|오후)/).map(x => x.trim()).filter(Boolean);
+  const 시간있음 = 줄.filter(x => 시간식.test(x)).length;
+  const 추측 = [...new Set([...글.matchAll(추측식)].map(m => m[0].trim()))];
+  const 막연 = [...new Set([...글.matchAll(막연식)].map(m => m[0].trim()))].filter(t => !/\d/.test(t));
+  const 수치 = (글.match(/\d+(\.\d+)?\s*(%|℃|도|mmHg|회|cc|ml|mL|점|kg|cm)|(BT|BP|HR|PR|RR|SpO2|NRS)\s*\d/g) || []).length;
+  const 중재 = /(투여|교육|흡인|체위\s*변경|적용|시행|제공|드레싱|측정)/.test(글);
+  const 반응 = /(후|이후|재사정|감소|호전|변화\s*없|반응|편안|호소\s*없|NRS\s*\d+\s*(→|에서|->))/.test(글);
+  const 보고 = /(보고|노티|notify|알림)/.test(글);
+  const 지시 = /(지시|오더|order|처방|하라고|하기로)/.test(글);
+  const 행 = [
+    ["시간을 먼저 기록한다.", 줄.length && 시간있음 === 줄.length ? "pass" : "fail",
+      줄.length ? `기록 ${줄.length}줄 중 ${시간있음}줄이 시간으로 시작해요.` : "기록이 없어요."],
+    ["수치와 관찰 사실을 구분해 적는다.", 막연.length ? "fail" : (수치 ? "pass" : "fail"),
+      막연.length ? { 말: 막연, 뒤: "처럼 양을 말로만 적었어요. 숫자(cc, 회)로 적어 보세요." } : (수치 ? `수치 ${수치}개가 있어요.` : "측정한 수치가 없어요.")],
+    ["추측성 표현을 쓰지 않는다.", 추측.length ? "fail" : "pass",
+      추측.length ? { 말: 추측, 뒤: "는 추측이에요. 본 것·들은 말 그대로 적어 보세요." } : "추측성 표현이 없어요."],
+    ["환자 반응을 간단하고 명확하게 적는다.", !중재 ? "na" : (반응 ? "pass" : "fail"),
+      !중재 ? "간호 행위가 없어 해당 없음" : (반응 ? "간호 후 반응이 적혀 있어요." : "간호 뒤 환자 반응(재사정 결과)이 없어요.")],
+    ["보고한 내용과 받은 지시를 함께 기재한다.", !보고 ? "na" : (지시 ? "pass" : "fail"),
+      !보고 ? "보고한 내용이 없어 해당 없음" : (지시 ? "보고와 지시가 함께 있어요." : "보고는 했는데 받은 지시가 없어요. 누구에게 보고했고 어떤 지시를 받았는지 적어 보세요.")],
+    ["서명 또는 이니셜 규칙을 확인한다.", "manual", "학교·병동 규칙에 맞게 직접 확인하세요."],
+  ];
+  return { 행, 추측 };
+}
+function 원칙표(글) {
+  const { 행 } = 기록점검(글);
+  const 표 = el("table", { class: "guide" }, el("caption", { text: "간호기록 작성 원칙 점검 (내가 쓴 기록)" }),
+    el("thead", {}, el("tr", {}, el("th", { text: "NO" }), el("th", { text: "수행 방법" }), el("th", { text: "체크" }), el("th", { text: "내 기록에서" }))));
+  const 몸 = el("tbody");
+  행.forEach(([방법, 상태, 설명], i) => {
+    const 칸 = el("td");
+    if (typeof 설명 === "string") 칸.append(el("span", { class: "why", text: 설명 }));
+    else {
+      const w = el("span", { class: "why" });
+      설명.말.forEach((t, j) => { if (j) w.append(", "); w.append(el("q", { text: t })); });
+      w.append(" " + 설명.뒤);
+      칸.append(w);
+    }
+    const 표시 = { pass: "✓", fail: "✗", na: "해당 없음", manual: "" }[상태];
+    const 체크 = el("td", { class: "chk " + 상태 });
+    if (상태 === "manual") 체크.append(el("input", { type: "checkbox", "aria-label": 방법 + " 확인" }));
+    else 체크.append(표시);
+    몸.append(el("tr", {}, el("td", { class: "no", text: String(i + 1) }), el("td", { class: "how", text: 방법 }), 체크, 칸));
+  });
+  표.append(몸);
+  const 통과 = 행.filter(r => r[1] === "pass" || r[1] === "na").length;
+  return el("div", { class: "gauge" },
+    el("div", { class: "gauge-top" }, el("b", { text: "기록 원칙 점검" }), el("span", { class: "score", text: `${통과} / 5` })),
+    표);
 }
 
 /* ── 답을 칸으로 나누기 ───────────────────────────── */
@@ -349,7 +437,8 @@ function 줄들(본문) {
   return 줄.map(s => s.replace(/^([-•*]|\d+[.)])\s*/, "").trim()).filter(Boolean);
 }
 function 종류(제목) {
-  const 표 = [["메모 풀어","풀어"],["더 모아","자료"],["간호진단","진단"],["목표","목표"],["중재","중재"],
+  const 표 = [["수행한 술기","술기"],["잘한 점","잘한"],["부족한 점","부족"],["내일 다시","내일"],["환자 안전","안전"],
+             ["질문할","질문"],["고쳐 쓴 간호기록","기록"],["고친 이유","이유"],["확인 필요","확인"],["메모 풀어","풀어"],["더 모아","자료"],["간호진단","진단"],["목표","목표"],["중재","중재"],
              ["평가","평가"],["직접 확인","확인"],["피드백","피드백"],["주관적","주관"],["객관적","객관"],["사정","사정"]];
   for (const [k, v] of 표) if (제목.includes(k)) return v;
   return "기타";
@@ -479,6 +568,23 @@ function 칸그리기(종, 본문, 시트) {
       box.append(el("label", { for: id }, el("input", { type: "checkbox", id }), el("span", { text: s })));
     });
     몸.append(box);
+  } else if (종 === "기록") {
+    const 표 = el("table", { class: "record" });
+    목록.forEach(줄 => {
+      const [앞, ...뒤] = 줄.split(/\s*\|\s*/);
+      const 시간 = 뒤.length ? 앞 : ((줄.match(시간식) || [""])[0]);
+      const 내용 = 뒤.length ? 뒤.join(" | ") : 줄.slice(시간.length).trim();
+      const 없음 = !시간 || /시간\s*확인/.test(시간);
+      표.append(el("tr", {}, el("td", { class: "t" + (없음 ? " miss" : ""), text: 없음 ? "시간 확인" : 시간.trim() }), el("td", {}, 꾸미기(내용))));
+    });
+    몸.append(표);
+  } else if (종 === "이유") {
+    목록.forEach(줄 => {
+      const m = 줄.match(/^(.+?)\s*(→|->)\s*(.+?)(?:\s*[:：]\s*(.+))?$/);
+      if (m) 몸.append(el("div", { class: "because" }, el("span", { class: "from", text: m[1] }), "→",
+        el("span", {}, el("span", { class: "to", text: m[3] }), m[4] ? el("span", { class: "why", text: m[4] }) : null)));
+      else 몸.append(el("p", { text: 줄 }));
+    });
   } else if (종 === "피드백") {
     목록.forEach(s => {
       const k = /반복/.test(s) ? ["rep", "반복됨"]
@@ -560,6 +666,37 @@ function 복사버튼(이름, 글감, cls = "plain") {
   return b;
 }
 
+function 일지표(칸) {
+  const 표 = el("table", { class: "guide" }, el("caption", { text: "실습일지 및 자기평가" }),
+    el("thead", {}, el("tr", {}, el("th", { text: "NO" }), el("th", { text: "수행 방법" }), el("th", { text: "내용" }), el("th", { text: "체크" }))));
+  const 몸 = el("tbody");
+  const 순서 = [["술기", "오늘 수행한 술기 3가지를 적는다."], ["잘한", "잘한 점 2가지를 적는다."], ["부족", "부족했던 점 2가지를 적는다."],
+               ["내일", "내일 다시 확인할 내용을 정리한다."], ["안전", "환자 안전과 관련해 배운 점을 적는다."], ["질문", "질문할 내용을 미리 정리한다."]];
+  순서.forEach(([종, 방법], i) => {
+    const 해당 = 칸.find(c => 종류(c.제목) === 종);
+    const 목록 = 해당 ? 줄들(해당.본문) : [];
+    const 내용 = el("td");
+    if (종 === "잘한" || 종 === "부족") {
+      if (목록.length) 내용.append(el("ul", { class: "ask-q" }, ...목록.map(q => el("li", { text: q }))));
+      내용.append(el("textarea", { class: "my", "aria-label": 방법, placeholder: "내 답을 직접 적어 보세요 (저장되지 않아요)", "data-how": 방법 }));
+    } else if (목록.length) {
+      내용.append(el("ul", {}, ...목록.map(q => el("li", {}, 꾸미기(q)))));
+    } else 내용.append(el("span", { class: "why", text: "메모에서 찾지 못했어요." }));
+    몸.append(el("tr", {}, el("td", { class: "no", text: String(i + 1) }), el("td", { class: "how", text: 방법 }), 내용,
+      el("td", { class: "chk" }, el("input", { type: "checkbox", "aria-label": 방법 + " 확인" }))));
+  });
+  표.append(몸);
+  return 표;
+}
+function 일지본(시트) {
+  return [...시트.querySelectorAll("table.guide tbody tr")].map(tr => {
+    const td = tr.querySelectorAll("td");
+    const 답 = td[2].querySelector("textarea");
+    const 내용 = 답 ? (답.value.trim() || "(아직 안 씀)") : td[2].innerText.trim();
+    return `${td[0].innerText}. ${td[1].innerText}\n${내용}`;
+  }).join("\n\n");
+}
+
 function 시트그리기(내용, 경고, 양식 = "", 고침 = "") {
   초안번호 += 1;
   const 시트 = el("details", { class: "sheet", open: "" });
@@ -571,7 +708,13 @@ function 시트그리기(내용, 경고, 양식 = "", 고침 = "") {
     el("div", {}, el("span", { class: "k", text: "상태" }), "학생 검토 필요"))));
 
   const 칸 = 칸나누기(내용);
-  if (!칸.length) {
+  if (양식 === "실습일지" && 칸.length) {
+    시트.append(일지표(칸));
+    for (const c of 칸.filter(c => !["술기","잘한","부족","내일","안전","질문"].includes(종류(c.제목)))) {
+      const 종 = 종류(c.제목);
+      시트.append(el("section", { class: "sec", "data-title": c.제목, "data-kind": 종 }, el("h3", { text: c.제목 }), 칸그리기(종, c.본문, 시트)));
+    }
+  } else if (!칸.length) {
     시트.append(el("div", { class: "plaintext", text: 내용 }));
   } else {
     for (const { 제목, 본문 } of 칸) {
@@ -584,7 +727,8 @@ function 시트그리기(내용, 경고, 양식 = "", 고침 = "") {
       시트.append(sec);
     }
   }
-  if (칸.length) 시트.querySelector("summary").after(점검(시트, 양식));
+  if (칸.length && (양식 === "" || 양식 === "SOAP")) 시트.querySelector("summary").after(점검(시트, 양식));
+  if (양식 === "간호기록" && 대화메모) 시트.querySelector("summary").after(원칙표(대화메모.글));
   if (고침) 시트.append(el("div", { class: "fixed", role: "note", text: "자동 고침: AI가 섞어 쓴 외국어를 한국어로 바꿨어요. " + 고침 }));
   if (경고) 시트.append(el("div", { class: "warn", role: "note", text: "⚠ " + 경고.replace(/\n/g, "\n⚠ ") }));
 
@@ -592,6 +736,7 @@ function 시트그리기(내용, 경고, 양식 = "", 고침 = "") {
   const 단추 = el("div", { class: "row", style: "margin:0" });
   const 있음 = !!시트.querySelector("li[data-state]");
   if (있음) 단추.append(복사버튼("채택한 것만 복사", () => 채택본(시트, 내용), "primary copy-adopted"));
+  if (양식 === "실습일지") 단추.append(복사버튼("실습일지 복사", () => 일지본(시트), "primary"));
   단추.append(복사버튼("전체 복사", () => 내용));
   const 인쇄 = el("button", { class: "plain", type: "button", text: "인쇄·PDF 저장" });
   인쇄.addEventListener("click", () => {
@@ -607,12 +752,20 @@ function 시트그리기(내용, 경고, 양식 = "", 고침 = "") {
 }
 
 /* ── 보내기 ───────────────────────────────────────── */
+function 양식안내() {
+  const v = $("form").value;
+  $("q").placeholder = ((화면글.양식안내 || {})[v]) || 화면글.입력안내 || "";
+  $("fbbox").hidden = !!v && v !== "SOAP";
+}
+$("form").addEventListener("change", 양식안내);
+
 function 이어서모드() {
   const 대화중 = 기록.length > 0;
   $("qlabel").textContent = 대화중 ? "이어서 요청하기" : "오늘 실습 메모";
-  $("q").placeholder = 대화중 ? (화면글.이어서안내 || "") : (화면글.입력안내 || "");
+  const 이어서예 = { 간호기록: "이어서 요청하기 — 예) 14시 기록만 다시 / 보고 부분을 SBAR로", 실습일지: "이어서 요청하기 — 예) 질문을 더 구체적으로 / 환자 안전 항목 하나 더" };
+  $("q").placeholder = 대화중 ? (이어서예[대화양식] || 화면글.이어서안내 || "") : (((화면글.양식안내 || {})[$("form").value]) || 화면글.입력안내 || "");
   $("go").textContent = 대화중 ? (화면글.이어서버튼 || "보내기") : (화면글.버튼 || "정리하기");
-  $("fbbox").hidden = 대화중;
+  $("fbbox").hidden = 대화중 || (!!$("form").value && $("form").value !== "SOAP");
   $("formrow").hidden = 대화중 || !(화면글.양식 && 화면글.양식.length);
   $("example").hidden = 대화중 || !화면글.예시;
   $("reset").hidden = !대화중;
@@ -654,7 +807,10 @@ async function 보내기() {
 
   let 새것;
   if (상태 === "답") {
-    if (첫메모) 대화메모 = 이번메모;
+    if (첫메모) {
+      대화메모 = 이번메모;
+      대화메모.주의 = 대화양식 === "간호기록" ? 기록점검(입력).추측 : [];
+    }
     $("log").querySelectorAll("details.sheet[open]").forEach(s => s.removeAttribute("open"));
     메모칠하기([]);
     새것 = 시트그리기(내용, d.경고, 대화양식, d.고침);
@@ -683,8 +839,9 @@ $("q").addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === "Enter") 보내기();
 });
 $("example").addEventListener("click", () => {
-  $("q").value = 화면글.예시 || "";
-  if (화면글.예시피드백) { $("fb").value = 화면글.예시피드백; $("fbbox").open = true; }
+  const v = $("form").value;
+  $("q").value = ((화면글.예시모음 || {})[v]) || 화면글.예시 || "";
+  if (화면글.예시피드백 && (!v || v === "SOAP")) { $("fb").value = 화면글.예시피드백; $("fbbox").open = true; }
   $("q").focus();
 });
 $("reset").addEventListener("click", () => {
