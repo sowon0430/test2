@@ -6,7 +6,7 @@
 // 저장하지 않습니다. 사용자가 보낸 글을 로그에 남기지 않습니다.
 // 이 줄을 지우려면 AGENTS.md 의 금지 항목도 같이 고치세요.
 
-import { 대상, 하는일, 기준, 멈춤, 모델, 진단목록 } from "../_config.js";
+import { 대상, 하는일, 기준, 멈춤, 모델, 진단목록, 양식지시 } from "../_config.js";
 
 const 지시문 = `당신은 아래 사람을 위해 일합니다.
 
@@ -128,12 +128,13 @@ export async function onRequestPost(context) {
   const { request, env } = context;
   const 디버그 = new URL(request.url).searchParams.get("debug") === "1";
 
-  let 입력 = "", 피드백 = "", 기록 = [];
+  let 입력 = "", 피드백 = "", 기록 = [], 양식 = "";
   try {
     const body = await request.json();
     입력 = (body && typeof body.입력 === "string") ? body.입력.trim() : "";
     피드백 = (body && typeof body.피드백 === "string") ? body.피드백.trim().slice(0, 1000) : "";
     기록 = 기록정리(body && body.기록);
+    양식 = (body && typeof body.양식 === "string" && Object.hasOwn(양식지시, body.양식)) ? body.양식 : "";
   } catch { 입력 = ""; }
 
   // 모델을 부르기 전에 거르는 1차 멈춤. 한도도 아끼고, 멈춤이 눈에 보입니다.
@@ -161,7 +162,7 @@ export async function onRequestPost(context) {
 
   const 보낼글 = 피드백 ? `${입력}\n\n지난 피드백:\n${피드백}` : 입력;
   const 메시지 = [
-    { role: "system", content: 지시문 },
+    { role: "system", content: 양식 ? `${지시문}\n\n[양식 바꾸기]\n${양식지시[양식].trim()}` : 지시문 },
     ...기록,
     { role: "user", content: 보낼글 },
   ];
