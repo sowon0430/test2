@@ -334,7 +334,7 @@ function 칸그리기(종, 본문, 시트) {
   } else if (종 === "피드백") {
     목록.forEach(s => {
       const k = /반복/.test(s) ? ["rep", "반복됨"]
-              : /고쳐|수정하여|측정 가능함|추가함|적었|반영/.test(s) ? ["fix", "고쳐짐"]
+              : /고쳐|수정하여|측정 가능|추가하여|추가함|제공|적었|반영/.test(s) ? ["fix", "고쳐짐"]
               : ["unk", "판단 어려움"];
       몸.append(el("div", { class: "fbk" }, el("span", { class: "badge " + k[0], text: k[1] }), el("span", { text: s })));
     });
