@@ -316,6 +316,14 @@ function 근거어(설명, 메모) {
   }
   return [...후보].filter(t => 메모.includes(t)).sort((a, b) => b.length - a.length);
 }
+// 중재 한 줄의 낱말 절반 이상이 실제 메모에 있으면 「메모에서」 온 것으로 본다.
+function 메모에있나(줄) {
+  if (!대화메모) return false;
+  const 본말 = 줄.split(/\s*(?:-|—|\/)?\s*(?:근거|이유)\s*[:：]/)[0];
+  const 낱말 = 본말.split(/[\s,·()]+/).map(w => w.replace(/(으로|에서|의|과|와|이|가|을|를|은|는|에|로|및|함|시행)$/, "")).filter(w => w.length >= 2);
+  if (!낱말.length) return false;
+  return 낱말.filter(w => 대화메모.글.includes(w)).length * 2 >= 낱말.length;
+}
 function 메모칠하기(표시) {
   if (!대화메모) return;
   대화메모.본문.replaceChildren(꾸미기(대화메모.글, 표시));
@@ -450,8 +458,13 @@ function 칸그리기(종, 본문, 시트) {
           li.append(el("div", { class: "txt" }, el("span", { class: "tag ai", text: "제안" }), el("span", { class: "ai-text", text: x.replace(/\.$/, "") })), 도장(li, 시트));
           ul.append(li);
         });
-      } else {
+      } else if (메모 || 메모에있나(s)) {
         ul.append(el("li", {}, el("div", { class: "txt" }, el("span", { class: "tag memo-src", text: "메모에서" }), el("span", { text: 메모 ? 메모[1] : s })), el("span")));
+      } else {
+        // 머리말 없이 온 줄은 실제 메모에 그 말이 있을 때만 「메모에서」. 아니면 AI 제안으로 본다.
+        const li = el("li");
+        li.append(el("div", { class: "txt" }, el("span", { class: "tag ai", text: "제안" }), el("span", { class: "ai-text", text: s.replace(/\.$/, "") })), 도장(li, 시트));
+        ul.append(li);
       }
     });
     몸.append(ul);
