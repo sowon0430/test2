@@ -142,7 +142,8 @@ export async function onRequestPost(context) {
     return Response.json({ 상태: "물음", 내용: "무엇을 도와드릴지 한 줄만 적어 주세요." });
   }
 
-  const 걸림 = 개인정보찾기(입력) || 개인정보찾기(피드백);
+  const 걸림 = 개인정보찾기(입력) || 개인정보찾기(피드백)
+    || 기록.filter((t) => t.role === "user").map((t) => 개인정보찾기(t.content)).find(Boolean);
   if (걸림) {
     return Response.json({
       상태: "물음",

@@ -176,10 +176,12 @@ async function 보내기() {
   const 내용 = d.내용 || "답을 받지 못했습니다.";
   const card = 답추가(상태, 내용, d.경고);
 
-  if (상태 !== "오류") {
+  // 멈춤(물음)이나 오류가 난 입력은 대화 기록에 넣지 않는다.
+  // 개인정보 때문에 멈춘 글이 다음 요청에 실려 AI로 가지 않게 하려는 것.
+  if (상태 === "답") {
     기록.push({ role: "user", content: 피드백 ? `${입력}\n\n지난 피드백:\n${피드백}` : 입력 });
     기록.push({ role: "assistant", content: 내용 });
-  } else {
+  } else if (상태 === "오류") {
     $("q").value = 입력;  // 실패하면 입력을 되돌려 준다
   }
   $("go").disabled = false;
