@@ -6,7 +6,7 @@
 // 저장하지 않습니다. 사용자가 보낸 글을 로그에 남기지 않습니다.
 // 이 줄을 지우려면 AGENTS.md 의 금지 항목도 같이 고치세요.
 
-import { 대상, 하는일, 기준, 멈춤, 모델, 진단목록, 양식지시 } from "../_config.js";
+import { 대상, 하는일, 기준, 멈춤, 모델, 진단목록, 양식지시, 약어 } from "../_config.js";
 
 const 지시문 = `당신은 아래 사람을 위해 일합니다.
 
@@ -124,6 +124,65 @@ function 기록정리(x) {
     .map((t) => ({ role: t.role, content: t.content.slice(0, 3000) }));
 }
 
+// ── 다른 나라 말 고치기 ──────────────────────────────────
+// 모델이 가끔 한자(冰敷)·일본 글자·다른 나라 단어(hareket)를 섞는다.
+// ① 자주 나오는 말은 표로 바로 바꾸고, ② 남은 것만 AI에게 짧게 한 번 물어 바꾸고,
+// ③ 그래도 남으면 경고로 알린다. 바꾼 것은 화면에 「자동 고침」으로 보여 준다.
+const 고정번역 = {
+  "冰敷": "냉찜질", "冷敷": "냉찜질", "热敷": "온찜질", "熱敷": "온찜질", "呼吸": "호흡", "疼痛": "통증",
+  "护理": "간호", "護理": "간호", "患者": "환자", "观察": "관찰", "觀察": "관찰", "评估": "평가", "評估": "평가",
+  "体位": "체위", "體位": "체위", "运动": "운동", "運動": "운동", "监测": "모니터링", "監測": "모니터링",
+  "饮食": "식이", "飲食": "식이", "伤口": "상처", "傷口": "상처", "感染": "감염", "教育": "교육",
+  "hareket": "움직임",
+};
+const 허용영문 = new Set([
+  ...Object.keys(약어).map((k) => k.toLowerCase()),
+  "mmhg", "ml", "mg", "kg", "cm", "mm", "kcal", "mcg", "iu", "nanda", "soap", "spo2",
+]);
+function 외래말찾기(글) {
+  const 찾음 = new Set();
+  for (const m of 글.matchAll(/[\u3400-\u9FFF\uF900-\uFAFF\u3040-\u30FF\u0400-\u04FF]+/g)) 찾음.add(m[0]);
+  // 소문자로 시작하는 3글자 이상 로마자 낱말 (NRS·SpO2 같은 약어와 단위는 뺀다)
+  for (const m of 글.matchAll(/(?<![A-Za-z0-9])[a-zà-ÿğışçöü][a-zà-ÿğışçöü]{2,}(?![A-Za-z0-9])/g)) {
+    if (!허용영문.has(m[0].toLowerCase())) 찾음.add(m[0]);
+  }
+  return [...찾음];
+}
+const 바꾸기 = (글, 원래, 새말) => 글.split(원래).join(새말);
+async function 외래말고치기(env, 글) {
+  const 고침 = [];
+  let 남음 = 외래말찾기(글);
+  for (const w of 남음) {
+    if (고정번역[w]) { 글 = 바꾸기(글, w, 고정번역[w]); 고침.push([w, 고정번역[w]]); }
+  }
+  남음 = 외래말찾기(글).slice(0, 8);
+  if (남음.length) {
+    try {
+      const r = await env.AI.run(모델, {
+        messages: [
+          { role: "system", content: "간호 기록에 섞인 외국어 낱말을 한국 간호학과에서 쓰는 한국어 낱말로 바꾼다. 뜻만 바꾸고 설명은 붙이지 않는다." },
+          { role: "user", content: "바꿀 낱말: " + 남음.join(", ") },
+        ],
+        max_tokens: 200, temperature: 0,
+        response_format: { type: "json_schema", json_schema: {
+          type: "object",
+          properties: { 바꿈: { type: "array", items: { type: "object",
+            properties: { 원래: { type: "string" }, 한국어: { type: "string" } }, required: ["원래", "한국어"] } } },
+          required: ["바꿈"],
+        } },
+      });
+      const 구조 = 객체로(r && r.response !== undefined ? r.response : r);
+      for (const { 원래, 한국어 } of (구조 && 구조.바꿈) || []) {
+        if (typeof 원래 !== "string" || typeof 한국어 !== "string") continue;
+        if (!남음.includes(원래) || !/[가-힣]/.test(한국어) || 외래말찾기(한국어).length || 한국어.length > 20) continue;
+        글 = 바꾸기(글, 원래, 한국어.trim());
+        고침.push([원래, 한국어.trim()]);
+      }
+    } catch { /* 고치지 못하면 아래에서 경고로 알린다 */ }
+  }
+  return { 글, 고침, 남음: 외래말찾기(글) };
+}
+
 export async function onRequestPost(context) {
   const { request, env } = context;
   const 디버그 = new URL(request.url).searchParams.get("debug") === "1";
@@ -206,10 +265,12 @@ export async function onRequestPost(context) {
     if (어긋남.length) {
       경고들.push(`자동 검사: 「${어긋남.join("」, 「")}」은(는) 정해진 간호진단 목록에 없는 이름이에요. 교재의 NANDA 진단명과 맞는지 확인하세요.`);
     }
-    // 모델이 가끔 한자·다른 나라 말을 섞는다(예: 冰敷). 고치지는 않고 표시만 한다.
-    const 외국어 = [...new Set(본문.내용.match(/[\u3400-\u9FFF\u3040-\u30FF]+/g) || [])];
-    if (외국어.length) {
-      경고들.push(`자동 검사: 한국어가 아닌 글자 「${외국어.join("」, 「")}」가 섞였어요. 그 부분은 직접 고쳐 주세요.`);
+    // 한자·다른 나라 말이 섞였으면 한국어로 바꾼다.
+    const 고친결과 = await 외래말고치기(env, 본문.내용);
+    본문.내용 = 고친결과.글;
+    if (고친결과.고침.length) 본문.고침 = 고친결과.고침.map(([a, b]) => `「${a}」→「${b}」`).join(", ");
+    if (고친결과.남음.length) {
+      경고들.push(`자동 검사: 한국어가 아닌 말 「${고친결과.남음.join("」, 「")}」을(를) 바꾸지 못했어요. 그 부분은 직접 고쳐 주세요.`);
     }
     if (경고들.length) 본문.경고 = 경고들.join("\n");
   }
