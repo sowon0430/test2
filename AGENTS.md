@@ -12,7 +12,7 @@ Gem 안에 있던 글을 밖으로 꺼냈다고 생각하시면 됩니다.
 
 <!-- ✏️ 한 줄로 적으세요 -->
 **NURSE FLOW** — 간호학과 3학년 학생이 붙여 넣은 실습 메모를 간호과정 과제 항목별 초안으로 나누고, 빠진 곳을 표시해 주는 웹 서비스.
-Cloudflare Pages 에 올라가 있고, 주소(https://test2-exb.pages.dev)는 누구나 열 수 있다.
+Cloudflare Pages 에 올라가 있고, 주소(https://nurse-flow.pages.dev)는 누구나 열 수 있다.
 
 - 화면: `public/index.html`
 - 두뇌: `functions/api/ask.js`

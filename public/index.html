@@ -468,10 +468,29 @@ function 칸나누기(글) {
   if (이전) 이전.본문 = 글.slice(이전.끝).trim();
   return 칸;
 }
+const 머리말식 = /^(주관적\s*자료|객관적\s*자료|메모에\s*있는\s*것|더\s*고려할\s*것|목표|중재)\s*[:：]/;
 function 줄들(본문) {
-  let 줄 = 본문.split(/\n+/).map(s => s.trim()).filter(Boolean);
-  if (줄.length <= 1 && /\s-\s/.test(본문)) 줄 = 본문.split(/\s+-\s+/).map(s => s.trim()).filter(Boolean);
-  return 줄.map(s => s.replace(/^([-•*]|\d+[.)])\s*/, "").trim()).filter(Boolean);
+  const 원래 = 본문.split(/\n+/).filter(s => s.trim());
+  if (원래.length <= 1 && /\s-\s/.test(본문)) {
+    return 본문.split(/\s+-\s+/).map(s => s.replace(/^([-•*]|\d+[.)])\s*/, "").trim()).filter(Boolean);
+  }
+  // 「- 주관적 자료:」 아래에 들여 쓴 줄은 그 머리말에 붙인다. (AI가 가끔 이런 모양으로 쓴다)
+  const 결과 = [];
+  let 앞들여쓰기 = 0;
+  for (const raw of 원래) {
+    const 들여 = raw.match(/^\s*/)[0].length;
+    const 글 = raw.trim().replace(/^([-•*]|\d+[.)])\s*/, "").trim();
+    if (!글) continue;
+    const 앞 = 결과[결과.length - 1];
+    const 앞이머리말만 = 앞 !== undefined && /[:：]\s*$/.test(앞);
+    if (앞 !== undefined && (들여 > 앞들여쓰기 || 앞이머리말만) && !머리말식.test(글)) {
+      결과[결과.length - 1] = 앞이머리말만 ? 앞.replace(/\s*$/, " ") + 글 : 앞 + ", " + 글;
+      continue;
+    }
+    결과.push(글);
+    앞들여쓰기 = 들여;
+  }
+  return 결과;
 }
 function 종류(제목) {
   const 표 = [["수행한 술기","술기"],["잘한 점","잘한"],["부족한 점","부족"],["내일 다시","내일"],["환자 안전","안전"],
